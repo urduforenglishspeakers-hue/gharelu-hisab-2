@@ -34,11 +34,12 @@ jobs:
       - name: Configure Android Manifest, SDK & Biometric Activity
         run: |
           python3 - << 'EOF'
-          import os, glob, re
+          import os, glob
 
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r", encoding="utf-8") as f:
               content = f.read()
+
           perms = """
               <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
               <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
@@ -51,62 +52,77 @@ jobs:
           with open(manifest_path, "w", encoding="utf-8") as f:
               f.write(content)
 
-          gradle_props_path = "android/gradle.properties"
-          if os.path.exists(gradle_props_path):
-              with open(gradle_props_path, "r", encoding="utf-8") as f:
-                  gp = f.read()
-              if "android.compileSdk" not in gp:
-                  gp += "\nandroid.compileSdk=37\n"
-              with open(gradle_props_path, "w", encoding="utf-8") as f:
-                  f.write(gp)
+          gradle_props = """org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G
+android.useAndroidX=true
+android.enableJetifier=true
+"""
+          with open("android/gradle.properties", "w", encoding="utf-8") as f:
+              f.write(gradle_props)
 
-          kts_path = "android/app/build.gradle.kts"
-          gradle_path = "android/app/build.gradle"
+          build_gradle_kts = """plugins {
+    id("com.android.application")
+    id("kotlin-android")
+    id("dev.flutter.flutter-gradle-plugin")
+}
 
-          if os.path.exists(kts_path):
-              with open(kts_path, "r", encoding="utf-8") as f:
-                  g = f.read()
-              if re.search(r"compileSdk\s*=", g):
-                  g = re.sub(r"compileSdk\s*=\s*[^\n]+", "compileSdk = 37", g)
-              else:
-                  g = re.sub(r"(android\s*\{)", r"\1\n    compileSdk = 37", g)
-              if re.search(r"targetSdk\s*=", g):
-                  g = re.sub(r"targetSdk\s*=\s*[^\n]+", "targetSdk = 37", g)
-              if re.search(r"minSdk\s*=", g):
-                  g = re.sub(r"minSdk\s*=\s*[^\n]+", "minSdk = 23", g)
-              g = g.replace("coreLibraryDesugaringEnabled = true", "")
-              if "isCoreLibraryDesugaringEnabled" not in g:
-                  g = re.sub(r"(compileOptions\s*\{)", r"\1\n        isCoreLibraryDesugaringEnabled = true", g)
-              if "desugar_jdk_libs" not in g:
-                  g += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
-              with open(kts_path, "w", encoding="utf-8") as f:
-                  f.write(g)
+android {
+    namespace = "com.daniyal.gharelu_hisab"
+    compileSdk = 37
+    ndkVersion = flutter.ndkVersion
 
-          if os.path.exists(gradle_path):
-              with open(gradle_path, "r", encoding="utf-8") as f:
-                  g = f.read()
-              if re.search(r"compileSdkVersion\s+", g):
-                  g = re.sub(r"compileSdkVersion\s+[^\n]+", "compileSdkVersion 37", g)
-              else:
-                  g = re.sub(r"(android\s*\{)", r"\1\n    compileSdkVersion 37", g)
-              if re.search(r"targetSdkVersion\s+", g):
-                  g = re.sub(r"targetSdkVersion\s+[^\n]+", "targetSdkVersion 37", g)
-              if re.search(r"minSdkVersion\s+", g):
-                  g = re.sub(r"minSdkVersion\s+[^\n]+", "minSdkVersion 23", g)
-              if "coreLibraryDesugaringEnabled" not in g:
-                  g = re.sub(r"(compileOptions\s*\{)", r"\1\n        coreLibraryDesugaringEnabled true", g)
-              if "desugar_jdk_libs" not in g:
-                  g += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
-              with open(gradle_path, "w", encoding="utf-8") as f:
-                  f.write(g)
+    compileOptions {
+        isCoreLibraryDesugaringEnabled = true
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_17.toString()
+    }
+
+    defaultConfig {
+        applicationId = "com.daniyal.gharelu_hisab"
+        minSdk = 23
+        targetSdk = 37
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+}
+
+flutter {
+    source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
+}
+"""
+          with open("android/app/build.gradle.kts", "w", encoding="utf-8") as f:
+              f.write(build_gradle_kts)
+
+          if os.path.exists("android/app/build.gradle"):
+              os.remove("android/app/build.gradle")
 
           for kt_file in glob.glob("android/app/src/main/kotlin/**/MainActivity.kt", recursive=True):
-              with open(kt_file, "r", encoding="utf-8") as f:
-                  kt = f.read()
-              kt = kt.replace("import io.flutter.embedding.android.FlutterActivity", "import io.flutter.embedding.android.FlutterFragmentActivity")
-              kt = kt.replace(": FlutterActivity()", ": FlutterFragmentActivity()")
               with open(kt_file, "w", encoding="utf-8") as f:
-                  f.write(kt)
+                  f.write("""package com.daniyal.gharelu_hisab
+
+import io.flutter.embedding.android.FlutterFragmentActivity
+
+class MainActivity : FlutterFragmentActivity()
+""")
+
+          print("--- Verified build.gradle.kts ---")
+          with open("android/app/build.gradle.kts", "r", encoding="utf-8") as f:
+              for line in f:
+                  if any(k in line for k in ["compileSdk", "minSdk", "targetSdk", "isCoreLibraryDesugaringEnabled", "desugar_jdk_libs"]):
+                      print(line.rstrip())
           EOF
 
       - name: Install dependencies
