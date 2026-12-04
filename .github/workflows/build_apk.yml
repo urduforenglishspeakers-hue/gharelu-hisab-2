@@ -70,6 +70,16 @@ jobs:
               kt = kt.replace(": FlutterActivity()", ": FlutterFragmentActivity()")
               with open(kt_file, "w", encoding="utf-8") as f:
                   f.write(kt)
+                  for gradle_file in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
+              if os.path.exists(gradle_file):
+                  with open(gradle_file, "r", encoding="utf-8") as f:
+                      g = f.read()
+                  if "isCoreLibraryDesugaringEnabled" not in g and "coreLibraryDesugaringEnabled" not in g:
+                      g = g.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n        coreLibraryDesugaringEnabled = true")
+                  if "desugar_jdk_libs" not in g:
+                      g += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
+                  with open(gradle_file, "w", encoding="utf-8") as f:
+                      f.write(g)
           '
 
       - name: Install dependencies
