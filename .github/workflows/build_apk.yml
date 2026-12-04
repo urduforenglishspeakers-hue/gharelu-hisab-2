@@ -34,7 +34,7 @@ jobs:
       - name: Configure Android Manifest, SDK & Biometric Activity
         run: |
           python3 - << 'EOF'
-          import os, glob
+          import os, glob, re
 
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r", encoding="utf-8") as f:
@@ -51,18 +51,31 @@ jobs:
           with open(manifest_path, "w", encoding="utf-8") as f:
               f.write(content)
 
-          for gradle_file in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
-              if os.path.exists(gradle_file):
-                  with open(gradle_file, "r", encoding="utf-8") as f:
-                      g = f.read()
-                  g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
-                  g = g.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
-                  if "isCoreLibraryDesugaringEnabled" not in g and "coreLibraryDesugaringEnabled" not in g:
-                      g = g.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n        coreLibraryDesugaringEnabled = true")
-                  if "desugar_jdk_libs" not in g:
-                      g += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
-                  with open(gradle_file, "w", encoding="utf-8") as f:
-                      f.write(g)
+          kts_path = "android/app/build.gradle.kts"
+          gradle_path = "android/app/build.gradle"
+
+          if os.path.exists(kts_path):
+              with open(kts_path, "r", encoding="utf-8") as f:
+                  g = f.read()
+              g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
+              g = g.replace("coreLibraryDesugaringEnabled = true", "")
+              if "isCoreLibraryDesugaringEnabled" not in g:
+                  g = re.sub(r"(compileOptions\s*\{)", r"\1\n        isCoreLibraryDesugaringEnabled = true", g)
+              if "desugar_jdk_libs" not in g:
+                  g += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
+              with open(kts_path, "w", encoding="utf-8") as f:
+                  f.write(g)
+
+          if os.path.exists(gradle_path):
+              with open(gradle_path, "r", encoding="utf-8") as f:
+                  g = f.read()
+              g = g.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
+              if "coreLibraryDesugaringEnabled" not in g:
+                  g = re.sub(r"(compileOptions\s*\{)", r"\1\n        coreLibraryDesugaringEnabled true", g)
+              if "desugar_jdk_libs" not in g:
+                  g += "\ndependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'\n}\n"
+              with open(gradle_path, "w", encoding="utf-8") as f:
+                  f.write(g)
 
           for kt_file in glob.glob("android/app/src/main/kotlin/**/MainActivity.kt", recursive=True):
               with open(kt_file, "r", encoding="utf-8") as f:
