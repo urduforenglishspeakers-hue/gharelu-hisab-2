@@ -33,10 +33,9 @@ jobs:
 
       - name: Configure Android Manifest, SDK & Biometric Activity
         run: |
-          python3 -c '
+          python3 - << 'EOF'
           import os, glob
 
-          # 1. AndroidManifest.xml permissions
           manifest_path = "android/app/src/main/AndroidManifest.xml"
           with open(manifest_path, "r", encoding="utf-8") as f:
               content = f.read()
@@ -52,17 +51,19 @@ jobs:
           with open(manifest_path, "w", encoding="utf-8") as f:
               f.write(content)
 
-          # 2. Ensure minSdk is at least 23 for local_auth
           for gradle_file in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
               if os.path.exists(gradle_file):
                   with open(gradle_file, "r", encoding="utf-8") as f:
                       g = f.read()
                   g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
                   g = g.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
+                  if "isCoreLibraryDesugaringEnabled" not in g and "coreLibraryDesugaringEnabled" not in g:
+                      g = g.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n        coreLibraryDesugaringEnabled = true")
+                  if "desugar_jdk_libs" not in g:
+                      g += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
                   with open(gradle_file, "w", encoding="utf-8") as f:
                       f.write(g)
 
-          # 3. Switch MainActivity to FlutterFragmentActivity for fingerprint support
           for kt_file in glob.glob("android/app/src/main/kotlin/**/MainActivity.kt", recursive=True):
               with open(kt_file, "r", encoding="utf-8") as f:
                   kt = f.read()
@@ -70,17 +71,7 @@ jobs:
               kt = kt.replace(": FlutterActivity()", ": FlutterFragmentActivity()")
               with open(kt_file, "w", encoding="utf-8") as f:
                   f.write(kt)
-                  for gradle_file in ["android/app/build.gradle", "android/app/build.gradle.kts"]:
-              if os.path.exists(gradle_file):
-                  with open(gradle_file, "r", encoding="utf-8") as f:
-                      g = f.read()
-                  if "isCoreLibraryDesugaringEnabled" not in g and "coreLibraryDesugaringEnabled" not in g:
-                      g = g.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true\n        coreLibraryDesugaringEnabled = true")
-                  if "desugar_jdk_libs" not in g:
-                      g += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")\n}\n'
-                  with open(gradle_file, "w", encoding="utf-8") as f:
-                      f.write(g)
-          '
+          EOF
 
       - name: Install dependencies
         run: flutter pub get
